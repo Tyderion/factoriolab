@@ -6,8 +6,8 @@ import { ModData } from '~/models/data/mod-data';
 
 import { getJsonData } from './helpers/file.helpers';
 
-data.mods.forEach((mod) => {
-  const modPath = `./src/data/${mod.id}`;
+export function updateDefaultsForMod(modId: string): void {
+  const modPath = `./src/data/${modId}`;
   const modDataPath = `${modPath}/data.json`;
   const modDefaultsPath = `${modPath}/defaults.json`;
   const modData = getJsonData(modDataPath) as ModData;
@@ -16,4 +16,9 @@ data.mods.forEach((mod) => {
     modData.defaults = modDefaults;
   }
   fs.writeFileSync(modDataPath, JSON.stringify(modData));
-});
+}
+
+// When run directly, process all mods
+if (require.main === module) {
+  data.mods.forEach((mod) => updateDefaultsForMod(mod.id));
+}

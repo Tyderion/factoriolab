@@ -7,14 +7,17 @@
  * Steps performed:
  * 1. Extract icons from extended mods (if their icons/ folder doesn't exist)
  * 2. Merge mod data from config.json
- * 3. Normalize mod's own icons to 64x64
- * 4. Build spritesheet from all icons
- * 5. Update hash.json
- * 6. Minify data.json and hash.json
+ * 3. Update defaults in data.json
+ * 4. Normalize mod's own icons to 64x64
+ * 5. Build spritesheet from all icons
+ * 6. Update hash.json
+ * 7. Minify data.json and hash.json
  */
 import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+
+import { updateDefaultsForMod } from './update-defaults';
 
 interface ModConfig {
   extends?: string[];
@@ -75,24 +78,33 @@ function buildMod(modId: string): void {
     console.log(`\n[Step 2] No config.json found, skipping merge`);
   }
 
-  // Step 3: Normalize mod's own icons
-  if (hasIconsFolder(modId)) {
-    console.log(`\n[Step 3] Normalizing icons...`);
-    runScript('normalize-icons', [modId]);
+  // Step 3: Update defaults
+  const defaultsPath = path.join(getDataDir(modId), 'defaults.json');
+  if (fs.existsSync(defaultsPath)) {
+    console.log(`\n[Step 3] Updating defaults...`);
+    updateDefaultsForMod(modId);
   } else {
-    console.log(`\n[Step 3] No icons folder for ${modId}, skipping normalization`);
+    console.log(`\n[Step 3] No defaults.json found, skipping`);
   }
 
-  // Step 4: Build spritesheet
-  console.log(`\n[Step 4] Building spritesheet...`);
+  // Step 4: Normalize mod's own icons
+  if (hasIconsFolder(modId)) {
+    console.log(`\n[Step 4] Normalizing icons...`);
+    runScript('normalize-icons', [modId]);
+  } else {
+    console.log(`\n[Step 4] No icons folder for ${modId}, skipping normalization`);
+  }
+
+  // Step 5: Build spritesheet
+  console.log(`\n[Step 5] Building spritesheet...`);
   runScript('build-icons', [modId]);
 
-  // Step 5: Update hash
-  console.log(`\n[Step 5] Updating hash...`);
+  // Step 6: Update hash
+  console.log(`\n[Step 6] Updating hash...`);
   runScript('update-hash', [modId]);
 
-  // Step 6: Minify data
-  console.log(`\n[Step 6] Minifying data...`);
+  // Step 7: Minify data
+  console.log(`\n[Step 7] Minifying data...`);
   runScript('minify-data', [modId]);
 
   console.log(`\n========================================`);
