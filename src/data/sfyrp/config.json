@@ -2,6 +2,12 @@
   "extends": [
     "sfy"
   ],
+  "defaults": {
+    "excludedRecipes": [
+      "steel-ingot-carbon",
+      "automated-wiring-carbon"
+    ]
+  },
   "add": {
     "categories": [],
     "items": [
