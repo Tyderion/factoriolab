@@ -20,6 +20,7 @@ fi
 DOCKER_REGISTRY="${DOCKER_REGISTRY:-}"
 DOCKER_IMAGE_NAME="${DOCKER_IMAGE_NAME:-factoriolab}"
 DOCKER_PLATFORMS="${DOCKER_PLATFORMS:-linux/amd64,linux/arm64}"
+DOCKER_INSECURE_REGISTRY="${DOCKER_INSECURE_REGISTRY:-false}"
 
 # Buildx builder name
 BUILDER_NAME="factoriolab-builder"
@@ -37,11 +38,12 @@ usage() {
     echo "  --platforms <list>   Comma-separated list of platforms (default: linux/amd64,linux/arm64)"
     echo ""
     echo "Environment variables (set in .env file):"
-    echo "  DOCKER_REGISTRY      Registry URL (empty for DockerHub)"
-    echo "  DOCKER_IMAGE_NAME    Image name (default: factoriolab)"
-    echo "  DOCKER_USERNAME      Registry username"
-    echo "  DOCKER_PASSWORD      Registry password/token"
-    echo "  DOCKER_PLATFORMS     Target platforms (default: linux/amd64,linux/arm64)"
+    echo "  DOCKER_REGISTRY          Registry URL (empty for DockerHub)"
+    echo "  DOCKER_IMAGE_NAME        Image name (default: factoriolab)"
+    echo "  DOCKER_USERNAME          Registry username"
+    echo "  DOCKER_PASSWORD          Registry password/token"
+    echo "  DOCKER_PLATFORMS         Target platforms (default: linux/amd64,linux/arm64)"
+    echo "  DOCKER_INSECURE_REGISTRY Set to 'true' for HTTP registries (default: false)"
     echo ""
     echo "Examples:"
     echo "  $0 1.0.0                                    # Build for default platforms"
@@ -114,10 +116,30 @@ get_latest_tag() {
 setup_buildx() {
     echo -e "${GREEN}Setting up Docker buildx...${NC}"
 
+    local config_args=""
+
+    # Create buildkit config for insecure registry if needed
+    if [ "$DOCKER_INSECURE_REGISTRY" = "true" ] && [ -n "$DOCKER_REGISTRY" ]; then
+        local config_file="/tmp/buildkitd-${BUILDER_NAME}.toml"
+        echo -e "${YELLOW}Configuring insecure registry: $DOCKER_REGISTRY${NC}"
+        cat > "$config_file" <<EOF
+[registry."$DOCKER_REGISTRY"]
+  http = true
+  insecure = true
+EOF
+        config_args="--config $config_file"
+
+        # Remove existing builder to recreate with new config
+        if docker buildx inspect "$BUILDER_NAME" &>/dev/null; then
+            echo -e "${YELLOW}Recreating builder with insecure registry config...${NC}"
+            docker buildx rm "$BUILDER_NAME" 2>/dev/null || true
+        fi
+    fi
+
     # Check if builder exists
     if ! docker buildx inspect "$BUILDER_NAME" &>/dev/null; then
         echo -e "${YELLOW}Creating buildx builder '$BUILDER_NAME'...${NC}"
-        docker buildx create --name "$BUILDER_NAME" --driver docker-container --bootstrap
+        docker buildx create --name "$BUILDER_NAME" --driver docker-container $config_args --bootstrap
     fi
 
     # Use the builder
@@ -192,6 +214,9 @@ main() {
 
     echo -e "${GREEN}Version: $version${NC}"
     echo -e "${GREEN}Platforms: $platforms${NC}"
+    if [ "$DOCKER_INSECURE_REGISTRY" = "true" ]; then
+        echo -e "${YELLOW}Insecure registry: enabled${NC}"
+    fi
 
     # Get latest tag and compare
     local latest_tag=$(get_latest_tag)
@@ -236,7 +261,18 @@ main() {
         echo ""
         echo "git tag $version"
         echo ""
-        echo "docker buildx create --name $BUILDER_NAME --driver docker-container --bootstrap"
+        if [ "$DOCKER_INSECURE_REGISTRY" = "true" ] && [ -n "$DOCKER_REGISTRY" ]; then
+            echo "# Create buildkit config for insecure registry"
+            echo "cat > /tmp/buildkitd-${BUILDER_NAME}.toml <<EOF"
+            echo "[registry.\"$DOCKER_REGISTRY\"]"
+            echo "  http = true"
+            echo "  insecure = true"
+            echo "EOF"
+            echo ""
+            echo "docker buildx create --name $BUILDER_NAME --driver docker-container --config /tmp/buildkitd-${BUILDER_NAME}.toml --bootstrap"
+        else
+            echo "docker buildx create --name $BUILDER_NAME --driver docker-container --bootstrap"
+        fi
         echo "docker buildx use $BUILDER_NAME"
         echo ""
         if [ "$push" = true ]; then
