@@ -20,11 +20,17 @@
  *   "remove": {                   // IDs to remove
  *     "items": ["item-id-1"],
  *     "recipes": ["recipe-id-1"]
+ *   },
+ *   "defaults": {                 // Modify defaults.json from base mod
+ *     "excludedRecipes": ["recipe-id"]  // Additional recipes to exclude
  *   }
  * }
  *
  * Icons are handled by build-icons, which reads config.json and collects icons
  * from extended mods' icons/ folders automatically.
+ *
+ * Defaults.json is copied from the first extended mod that has one, then
+ * excludedRecipes from config.defaults are appended.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -34,6 +40,21 @@ import { ItemJson } from '~/models/data/item';
 import { ModData } from '~/models/data/mod-data';
 import { RecipeJson } from '~/models/data/recipe';
 import { Entities } from '~/models/utils';
+
+// Defaults file structure (matches src/data/*/defaults.json)
+interface ModDefaults {
+  minBelt?: string;
+  maxBelt?: string;
+  minPipe?: string;
+  maxPipe?: string;
+  cargoWagon?: string;
+  fluidWagon?: string;
+  excludedRecipes?: string[];
+  minMachineRank?: string[];
+  maxMachineRank?: string[];
+  moduleRank?: string[];
+  fuelRank?: string[];
+}
 
 // Config file structure
 interface ModConfig {
@@ -49,6 +70,9 @@ interface ModConfig {
     limitations?: string[];
     locations?: string[];
   };
+  defaults?: {
+    excludedRecipes?: string[];
+  };
 }
 
 function getDataDir(modId: string): string {
@@ -61,6 +85,14 @@ function loadModData(modId: string): ModData {
     throw new Error(`data.json not found for mod: ${modId}`);
   }
   return JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
+}
+
+function loadDefaults(modId: string): ModDefaults | null {
+  const defaultsPath = path.join(getDataDir(modId), 'defaults.json');
+  if (!fs.existsSync(defaultsPath)) {
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
 }
 
 function loadConfig(modId: string): ModConfig | null {
@@ -285,6 +317,40 @@ function mergeModData(modId: string): void {
   console.log(`  Categories: ${baseData.categories.length}`);
   console.log(`  Items: ${baseData.items.length}`);
   console.log(`  Recipes: ${baseData.recipes.length}`);
+
+  // Handle defaults.json
+  let defaults: ModDefaults | null = null;
+
+  // Load defaults from extended mods (first one that has defaults wins)
+  if (config.extends && config.extends.length > 0) {
+    for (const baseModId of config.extends) {
+      const baseDefaults = loadDefaults(baseModId);
+      if (baseDefaults) {
+        console.log(`  Loading defaults from: ${baseModId}`);
+        defaults = { ...baseDefaults };
+        break;
+      }
+    }
+  }
+
+  // Apply defaults modifications from config
+  if (defaults && config.defaults?.excludedRecipes) {
+    const excludedSet = new Set(defaults.excludedRecipes || []);
+    for (const recipeId of config.defaults.excludedRecipes) {
+      excludedSet.add(recipeId);
+    }
+    defaults.excludedRecipes = Array.from(excludedSet);
+    console.log(`  Added ${config.defaults.excludedRecipes.length} excluded recipes`);
+  }
+
+  // Write defaults.json if we have defaults
+  if (defaults) {
+    const defaultsPath = path.join(targetDir, 'defaults.json');
+    fs.writeFileSync(defaultsPath, JSON.stringify(defaults, null, 2));
+    console.log(`  Defaults: ${defaults.excludedRecipes?.length || 0} excluded recipes`);
+    console.log(`\nDefaults written to: ${defaultsPath}`);
+  }
+
   console.log(`\nOutput written to: ${outputPath}`);
   console.log(`\nNext step: Run 'npm run build-icons ${modId}' to generate spritesheet`);
 }
