@@ -254,6 +254,23 @@ main() {
     echo -e "${GREEN}Image: $full_image${NC}"
     echo -e "${GREEN}Also tagged as: $latest_image${NC}"
 
+    # OCI image annotations applied to every build
+    local annotation_pairs=(
+        "org.opencontainers.image.title=factoriolab"
+        "org.opencontainers.image.description=Angular-based calculator for the game Factorio"
+        "org.opencontainers.image.vendor=Tyderion"
+        "org.opencontainers.image.url=https://factoriolab.github.io"
+        "org.opencontainers.image.source=https://github.com/Tyderion/factoriolab"
+        "org.opencontainers.image.licenses=MIT"
+        "org.opencontainers.image.version=${version#v}"
+        "org.opencontainers.image.revision=$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
+        "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    )
+    local annotations=()
+    for pair in "${annotation_pairs[@]}"; do
+        annotations+=(--annotation "$pair")
+    done
+
     if [ "$dry_run" = true ]; then
         echo ""
         echo -e "${YELLOW}=== DRY RUN ===${NC}"
@@ -286,6 +303,7 @@ main() {
             fi
             echo "docker buildx build \\"
             echo "    --platform $platforms \\"
+            printf '    --annotation "%s" \\\n' "${annotation_pairs[@]}"
             echo "    -t $full_image \\"
             echo "    -t $latest_image \\"
             echo "    --push \\"
@@ -297,12 +315,14 @@ main() {
                 echo "# Warning: --load only works with single platform builds"
                 echo "docker buildx build \\"
                 echo "    --platform $platforms \\"
+                printf '    --annotation "%s" \\\n' "${annotation_pairs[@]}"
                 echo "    -t $full_image \\"
                 echo "    -t $latest_image \\"
                 echo "    ."
             else
                 echo "docker buildx build \\"
                 echo "    --platform $platforms \\"
+                printf '    --annotation "%s" \\\n' "${annotation_pairs[@]}"
                 echo "    -t $full_image \\"
                 echo "    -t $latest_image \\"
                 echo "    --load \\"
@@ -339,6 +359,7 @@ main() {
         # Build and push
         docker buildx build \
             --platform "$platforms" \
+            "${annotations[@]}" \
             -t "$full_image" \
             -t "$latest_image" \
             --push \
@@ -361,6 +382,7 @@ main() {
             echo -e "${YELLOW}Building without loading to local docker (use --push to push to registry).${NC}"
             docker buildx build \
                 --platform "$platforms" \
+                "${annotations[@]}" \
                 -t "$full_image" \
                 -t "$latest_image" \
                 .
@@ -368,6 +390,7 @@ main() {
             # Single platform - can use --load
             docker buildx build \
                 --platform "$platforms" \
+                "${annotations[@]}" \
                 -t "$full_image" \
                 -t "$latest_image" \
                 --load \
