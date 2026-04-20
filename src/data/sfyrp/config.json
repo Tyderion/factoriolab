@@ -1,0 +1,385 @@
+{
+  "extends": [
+    "sfy"
+  ],
+  "defaults": {
+    "excludedRecipes": [
+      "steel-ingot-carbon",
+      "automated-wiring-carbon"
+    ]
+  },
+  "add": {
+    "categories": [],
+    "items": [
+      {
+        "category": "components",
+        "id": "refined-power-carbon-dust",
+        "name": "Carbon Dust",
+        "row": 13,
+        "stack": 100
+      },
+      {
+        "category": "components",
+        "id": "refined-power-co2",
+        "name": "CO2",
+        "row": 13
+      },
+      {
+        "category": "components",
+        "id": "refined-power-low-pressure-steam",
+        "name": "Low Pressure Steam",
+        "row": 13
+      },
+      {
+        "category": "components",
+        "id": "refined-power-power",
+        "name": "Power",
+        "row": 13
+      },
+      {
+        "category": "components",
+        "id": "refined-power-high-pressure-steam",
+        "name": "High Pressure Steam",
+        "row": 13
+      },
+      {
+        "category": "components",
+        "id": "refined-power-molten-salt",
+        "name": "Molten Salt",
+        "row": 13
+      },
+      {
+        "category": "parts",
+        "id": "refined-power-toxic-gas",
+        "name": "Toxic Gas",
+        "row": 13
+      },
+      {
+        "category": "components",
+        "id": "refined-power-methane-gas",
+        "name": "Methane Gas",
+        "row": 13
+      },
+      {
+        "category": "components",
+        "id": "refined-power-carbon-mesh",
+        "name": "Carbon Mesh",
+        "row": 13,
+        "stack": 100
+      },
+      {
+        "category": "components",
+        "id": "refined-power-reinforced-carbon-carbon",
+        "name": "Reinforced Carbon Carbon",
+        "row": 13,
+        "stack": 100
+      },
+      {
+        "category": "components",
+        "id": "refined-power-photovoltaic-cell",
+        "name": "Photovoltaic Cell",
+        "row": 13,
+        "stack": 100
+      },
+      {
+        "category": "other",
+        "id": "refined-power-boiler-mk1",
+        "name": "Boiler Mk1",
+        "row": 5,
+        "machine": {
+          "speed": 1,
+          "type": "electric",
+          "usage": 0,
+          "modules": 1
+        }
+      },
+      {
+        "category": "other",
+        "id": "refined-power-turbine-mk1",
+        "name": "Turbine Mk1",
+        "row": 5,
+        "machine": {
+          "speed": 1,
+          "type": "electric",
+          "usage": -150000,
+          "modules": 1
+        }
+      },
+      {
+        "category": "other",
+        "id": "refined-power-steam-cooling-tower",
+        "name": "Steam Cooling Tower",
+        "row": 5,
+        "machine": {
+          "speed": 1,
+          "type": "electric",
+          "usage": 0,
+          "modules": 1
+        }
+      },
+      {
+        "category": "other",
+        "id": "refined-power-co2-chimney",
+        "name": "Co2 Chimney",
+        "row": 5,
+        "machine": {
+          "speed": 1,
+          "type": "electric",
+          "usage": 0,
+          "modules": 1
+        }
+      },
+      {
+        "category": "other",
+        "id": "refined-power-toxic-gas-extractor",
+        "name": "Toxic Gas Extractor",
+        "row": 5,
+        "machine": {
+          "speed": 1,
+          "type": "electric",
+          "usage": 0,
+          "modules": 1
+        }
+      }
+    ],
+    "recipes": [
+      {
+        "id": "refined-power-toxic-gas",
+        "name": "Toxic Gas",
+        "producers": [
+          "refined-power-toxic-gas-extractor"
+        ],
+        "time": 5,
+        "cost": 1,
+        "out": {
+          "refined-power-toxic-gas": 1
+        },
+        "in": {},
+        "row": 13,
+        "category": "parts",
+        "flags": [
+          "mining"
+        ]
+      },
+      {
+        "id": "refined-power-molten-salt",
+        "name": "Molten Salt",
+        "producers": [
+          "refinery"
+        ],
+        "time": 4,
+        "in": {
+          "water": 1,
+          "sulfur": 15
+        },
+        "out": {
+          "refined-power-molten-salt": 2
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-methane-gas",
+        "name": "Methane Gas",
+        "producers": [
+          "refinery"
+        ],
+        "time": 4,
+        "in": {
+          "refined-power-toxic-gas": 2,
+          "refined-power-carbon-mesh": 2
+        },
+        "out": {
+          "refined-power-methane-gas": 1
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-steam-water",
+        "name": "Steam Water",
+        "producers": [
+          "refinery"
+        ],
+        "time": 3,
+        "in": {
+          "refined-power-low-pressure-steam": 4
+        },
+        "out": {
+          "water": 3
+        },
+        "row": 13,
+        "category": "parts"
+      },
+      {
+        "id": "refined-power-high-pressure-steam-boiler-mk1",
+        "name": "High Pressure Steam (Boiler Mk1)",
+        "producers": [
+          "refined-power-boiler-mk1"
+        ],
+        "time": 4,
+        "in": {
+          "coal": 1,
+          "water": 3
+        },
+        "out": {
+          "refined-power-high-pressure-steam": 4,
+          "refined-power-co2": 2
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-low-pressure-steam-turbine-mk1",
+        "name": "Low Pressure Steam + Rotation (Turbine Mk1)",
+        "producers": [
+          "refined-power-turbine-mk1"
+        ],
+        "time": 1,
+        "in": {
+          "refined-power-high-pressure-steam": 1
+        },
+        "out": {
+          "refined-power-low-pressure-steam": 1,
+          "refined-power-power": 2.5
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-co2-dust",
+        "name": "Co2 Carbon Dust",
+        "producers": [
+          "refinery"
+        ],
+        "time": 3,
+        "in": {
+          "refined-power-co2": 15,
+          "limestone": 1
+        },
+        "out": {
+          "refined-power-carbon-dust": 9
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-co2-consumer",
+        "name": "CO2 Consume",
+        "producers": [
+          "refined-power-co2-chimney"
+        ],
+        "time": 1,
+        "in": {
+          "refined-power-co2": 1
+        },
+        "out": {
+          "refined-power-co2": 0
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-carbon-dust",
+        "name": "Carbon Dust",
+        "producers": [
+          "constructor-id"
+        ],
+        "time": 3,
+        "in": {
+          "coal": 2
+        },
+        "out": {
+          "refined-power-carbon-dust": 5
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-carbon-mesh",
+        "name": "Carbon Mesh",
+        "producers": [
+          "assembler"
+        ],
+        "time": 15,
+        "in": {
+          "refined-power-carbon-dust": 10,
+          "wire": 20
+        },
+        "out": {
+          "refined-power-carbon-mesh": 5
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-reinforced-carbon-carbon",
+        "name": "Reinforced Carbon Carbon",
+        "producers": [
+          "assembler"
+        ],
+        "time": 8,
+        "in": {
+          "refined-power-carbon-mesh": 3,
+          "encased-industrial-beam": 1
+        },
+        "out": {
+          "refined-power-reinforced-carbon-carbon": 1
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "steel-ingot-carbon",
+        "name": "Carbon Steel Ingot",
+        "producers": [
+          "foundry"
+        ],
+        "time": 12,
+        "in": {
+          "iron-ingot": 3,
+          "refined-power-carbon-dust": 9
+        },
+        "out": {
+          "steel-ingot": 6
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "automated-wiring-carbon",
+        "name": "Carbon Automated Wiring",
+        "producers": [
+          "assembler"
+        ],
+        "time": 30,
+        "in": {
+          "refined-power-reinforced-carbon-carbon": 8,
+          "cable": 20
+        },
+        "out": {
+          "automated-wiring": 4
+        },
+        "row": 13,
+        "category": "components"
+      },
+      {
+        "id": "refined-power-photovoltaic-cell",
+        "name": "Photovoltaic Cell",
+        "producers": [
+          "assembler"
+        ],
+        "time": 10,
+        "in": {
+          "quartz-crystal": 10,
+          "refined-power-carbon-mesh": 5
+        },
+        "out": {
+          "refined-power-photovoltaic-cell": 1
+        },
+        "row": 13,
+        "category": "components"
+      }
+    ]
+  }
+}

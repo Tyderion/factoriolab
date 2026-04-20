@@ -1,0 +1,372 @@
+/**
+ * Merge mod data from a config.json that specifies base mods and delta changes.
+ *
+ * Usage: npx ts-node -r tsconfig-paths/register scripts/merge-mod-data.ts <mod-id>
+ * Example: npx ts-node -r tsconfig-paths/register scripts/merge-mod-data.ts sfyf
+ *
+ * Config file structure (config.json):
+ * {
+ *   "extends": ["sfy"],           // Base mod(s) to import from, in priority order
+ *   "version": { ... },           // Optional: override version info
+ *   "add": {                      // New data to add
+ *     "categories": [...],
+ *     "items": [...],
+ *     "recipes": [...]
+ *   },
+ *   "override": {                 // Data to override (replaces by id)
+ *     "items": [...],
+ *     "recipes": [...]
+ *   },
+ *   "remove": {                   // IDs to remove
+ *     "items": ["item-id-1"],
+ *     "recipes": ["recipe-id-1"]
+ *   },
+ *   "defaults": {                 // Modify defaults.json from base mod
+ *     "excludedRecipes": ["recipe-id"]  // Additional recipes to exclude
+ *   }
+ * }
+ *
+ * Icons are handled by build-icons, which reads config.json and collects icons
+ * from extended mods' icons/ folders automatically.
+ *
+ * Defaults.json is copied from the first extended mod that has one, then
+ * excludedRecipes from config.defaults are appended.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+
+import { CategoryJson } from '~/models/data/category';
+import { ItemJson } from '~/models/data/item';
+import { ModData } from '~/models/data/mod-data';
+import { RecipeJson } from '~/models/data/recipe';
+import { Entities } from '~/models/utils';
+
+// Defaults file structure (matches src/data/*/defaults.json)
+interface ModDefaults {
+  minBelt?: string;
+  maxBelt?: string;
+  minPipe?: string;
+  maxPipe?: string;
+  cargoWagon?: string;
+  fluidWagon?: string;
+  excludedRecipes?: string[];
+  minMachineRank?: string[];
+  maxMachineRank?: string[];
+  moduleRank?: string[];
+  fuelRank?: string[];
+}
+
+// Config file structure
+interface ModConfig {
+  extends?: string[];
+  version?: Entities;
+  add?: Partial<ModData>;
+  override?: Partial<ModData>;
+  remove?: {
+    categories?: string[];
+    icons?: string[];
+    items?: string[];
+    recipes?: string[];
+    limitations?: string[];
+    locations?: string[];
+  };
+  defaults?: {
+    excludedRecipes?: string[];
+  };
+}
+
+function getDataDir(modId: string): string {
+  return path.join(__dirname, '..', 'src', 'data', modId);
+}
+
+function loadModData(modId: string): ModData {
+  const dataPath = path.join(getDataDir(modId), 'data.json');
+  if (!fs.existsSync(dataPath)) {
+    throw new Error(`data.json not found for mod: ${modId}`);
+  }
+  return JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
+}
+
+function loadDefaults(modId: string): ModDefaults | null {
+  const defaultsPath = path.join(getDataDir(modId), 'defaults.json');
+  if (!fs.existsSync(defaultsPath)) {
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
+}
+
+function loadConfig(modId: string): ModConfig | null {
+  const configPath = path.join(
+    __dirname,
+    '..',
+    'src',
+    'data',
+    modId,
+    'config.json',
+  );
+  if (!fs.existsSync(configPath)) {
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+}
+
+function mergeById<T extends { id: string }>(
+  base: T[],
+  additions: T[] | undefined,
+  overrides: T[] | undefined,
+  removals: string[] | undefined,
+): T[] {
+  // Create a map for efficient lookup
+  const map = new Map<string, T>();
+
+  // Add base items
+  for (const item of base) {
+    map.set(item.id, item);
+  }
+
+  // Remove items first
+  if (removals) {
+    for (const id of removals) {
+      map.delete(id);
+    }
+  }
+
+  // Apply overrides (replace existing)
+  if (overrides) {
+    for (const item of overrides) {
+      if (map.has(item.id)) {
+        map.set(item.id, item);
+      } else {
+        console.warn(`  Warning: Override for non-existent id: ${item.id}`);
+        map.set(item.id, item);
+      }
+    }
+  }
+
+  // Add new items
+  if (additions) {
+    for (const item of additions) {
+      if (map.has(item.id)) {
+        console.warn(
+          `  Warning: Adding item that already exists: ${item.id} (use override instead)`,
+        );
+      }
+      map.set(item.id, item);
+    }
+  }
+
+  return Array.from(map.values());
+}
+
+function mergeLimitations(
+  base: Entities<string[]> | undefined,
+  additions: Entities<string[]> | undefined,
+  removals: string[] | undefined,
+): Entities<string[]> | undefined {
+  if (!base && !additions) return undefined;
+
+  const result: Entities<string[]> = { ...base };
+
+  // Remove limitations
+  if (removals) {
+    for (const key of removals) {
+      delete result[key];
+    }
+  }
+
+  // Add/merge new limitations
+  if (additions) {
+    for (const [key, value] of Object.entries(additions)) {
+      if (result[key]) {
+        // Merge arrays, avoiding duplicates
+        result[key] = [...new Set([...result[key], ...value])];
+      } else {
+        result[key] = value;
+      }
+    }
+  }
+
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function mergeModData(modId: string): void {
+  const config = loadConfig(modId);
+
+  if (!config) {
+    console.log(`No config.json found for ${modId}, skipping merge`);
+    return;
+  }
+
+  console.log(`Merging mod data for: ${modId}`);
+
+  const targetDir = getDataDir(modId);
+
+  // Start with empty base data (icons handled by build-icons)
+  let baseData: ModData = {
+    version: {},
+    categories: [],
+    icons: [], // Will be populated by build-icons
+    items: [],
+    recipes: [],
+  };
+
+  // Load and merge all extended mods in order
+  if (config.extends && config.extends.length > 0) {
+    for (const baseModId of config.extends) {
+      console.log(`  Extending from: ${baseModId}`);
+      const extendedData = loadModData(baseModId);
+
+      // Merge each data type (icons handled by build-icons)
+      baseData = {
+        version: { ...baseData.version, ...extendedData.version },
+        categories: mergeById<CategoryJson>(
+          baseData.categories,
+          extendedData.categories,
+          undefined,
+          undefined,
+        ),
+        icons: [], // Will be populated by build-icons
+        items: mergeById<ItemJson>(
+          baseData.items,
+          extendedData.items,
+          undefined,
+          undefined,
+        ),
+        recipes: mergeById<RecipeJson>(
+          baseData.recipes,
+          extendedData.recipes,
+          undefined,
+          undefined,
+        ),
+        limitations: mergeLimitations(
+          baseData.limitations,
+          extendedData.limitations,
+          undefined,
+        ),
+        locations: mergeById<CategoryJson>(
+          baseData.locations ?? [],
+          extendedData.locations,
+          undefined,
+          undefined,
+        ),
+      };
+      if (baseData.locations?.length === 0) {
+        delete baseData.locations;
+      }
+    }
+  }
+
+  // Apply version override if specified
+  if (config.version) {
+    baseData.version = { ...baseData.version, ...config.version };
+  }
+
+  // Apply removals, overrides, and additions
+  baseData.categories = mergeById<CategoryJson>(
+    baseData.categories,
+    config.add?.categories,
+    config.override?.categories,
+    config.remove?.categories,
+  );
+
+  baseData.items = mergeById<ItemJson>(
+    baseData.items,
+    config.add?.items,
+    config.override?.items,
+    config.remove?.items,
+  );
+
+  baseData.recipes = mergeById<RecipeJson>(
+    baseData.recipes,
+    config.add?.recipes,
+    config.override?.recipes,
+    config.remove?.recipes,
+  );
+
+  baseData.limitations = mergeLimitations(
+    baseData.limitations,
+    config.add?.limitations,
+    config.remove?.limitations,
+  );
+
+  if (config.add?.locations || config.override?.locations) {
+    baseData.locations = mergeById<CategoryJson>(
+      baseData.locations ?? [],
+      config.add?.locations,
+      config.override?.locations,
+      config.remove?.locations,
+    );
+  }
+  if (baseData.locations?.length === 0) {
+    delete baseData.locations;
+  }
+
+  // Handle defaults if present in add/override
+  if (config.add?.defaults) {
+    baseData.defaults = config.add.defaults;
+  }
+  if (config.override?.defaults) {
+    baseData.defaults = { ...baseData.defaults, ...config.override.defaults };
+  }
+
+  // Write output
+  const outputPath = path.join(targetDir, 'data.json');
+  fs.writeFileSync(outputPath, JSON.stringify(baseData));
+
+  console.log(`\nMerge complete:`);
+  console.log(`  Categories: ${baseData.categories.length}`);
+  console.log(`  Items: ${baseData.items.length}`);
+  console.log(`  Recipes: ${baseData.recipes.length}`);
+
+  // Handle defaults.json
+  let defaults: ModDefaults | null = null;
+
+  // Load defaults from extended mods (first one that has defaults wins)
+  if (config.extends && config.extends.length > 0) {
+    for (const baseModId of config.extends) {
+      const baseDefaults = loadDefaults(baseModId);
+      if (baseDefaults) {
+        console.log(`  Loading defaults from: ${baseModId}`);
+        defaults = { ...baseDefaults };
+        break;
+      }
+    }
+  }
+
+  // Apply defaults modifications from config
+  if (defaults && config.defaults?.excludedRecipes) {
+    const excludedSet = new Set(defaults.excludedRecipes || []);
+    for (const recipeId of config.defaults.excludedRecipes) {
+      excludedSet.add(recipeId);
+    }
+    defaults.excludedRecipes = Array.from(excludedSet);
+    console.log(`  Added ${config.defaults.excludedRecipes.length} excluded recipes`);
+  }
+
+  // Write defaults.json if we have defaults
+  if (defaults) {
+    const defaultsPath = path.join(targetDir, 'defaults.json');
+    fs.writeFileSync(defaultsPath, JSON.stringify(defaults, null, 2));
+    console.log(`  Defaults: ${defaults.excludedRecipes?.length || 0} excluded recipes`);
+    console.log(`\nDefaults written to: ${defaultsPath}`);
+  }
+
+  console.log(`\nOutput written to: ${outputPath}`);
+  console.log(`\nNext step: Run 'npm run build-icons ${modId}' to generate spritesheet`);
+}
+
+// Main
+const modId = process.argv[2];
+if (!modId) {
+  console.error(
+    'Usage: npx ts-node -r tsconfig-paths/register scripts/merge-mod-data.ts <mod-id>',
+  );
+  process.exit(1);
+}
+
+try {
+  mergeModData(modId);
+} catch (err) {
+  console.error('Fatal error:', err);
+  process.exit(1);
+}

@@ -28,6 +28,9 @@ yarn-error.log
 !.vscode/extensions.json
 .history/*
 
+# Environment files
+.env
+
 # Miscellaneous
 /.angular/cache
 .sass-cache/
@@ -47,3 +50,6 @@ scripts/logs
 
 # Mod settings files
 mod-settings.dat
+# pixi environments
+.pixi/*
+!.pixi/config.toml
